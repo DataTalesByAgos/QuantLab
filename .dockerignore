@@ -1,0 +1,11 @@
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+backend/data/
+04_research_notebooks/
+*.log
+.git
+.gitignore
+*.bat
+*.md

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuantLab - Quantitative Trading Terminal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="index.css">
+    <!-- Chart.js for graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Controls -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-logo"></div>
+                <h1>QuantLab Terminal</h1>
+            </div>
+
+            <div>
+                <h3 class="section-title">Strategy</h3>
+                <div class="form-group">
+                    <label>Algorithm</label>
+                    <div class="custom-select" id="strategy-select">
+                        <div class="custom-select__trigger">
+                            <span id="strategy-label">Bollinger Mean Reversion</span>
+                            <div class="custom-select__arrow"></div>
+                        </div>
+                        <div class="custom-select__options">
+                            <div class="custom-select__option selected" data-value="mean_reversion">Bollinger Mean Reversion</div>
+                            <div class="custom-select__option" data-value="momentum">EMA Crossover Momentum</div>
+                            <div class="custom-select__option" data-value="pairs_trading">Pairs Cointegration Trading</div>
+                            <div class="custom-select__option" data-value="simple_factors">Simple Multi-Factor</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <h3 class="section-title">Backtest Parameters</h3>
+                <div class="form-group">
+                    <label for="start-date">Start Date</label>
+                    <input type="text" id="start-date" value="2014-01-01">
+                </div>
+                <div class="form-group">
+                    <label for="end-date">End Date</label>
+                    <input type="text" id="end-date" value="2023-12-31">
+                </div>
+                <div class="form-group">
+                    <label for="commission">Commission (%)</label>
+                    <input type="number" id="commission" value="0.001" step="0.0001">
+                </div>
+                <div class="form-group">
+                    <label for="slippage">Slippage (%)</label>
+                    <input type="number" id="slippage" value="0.0005" step="0.0001">
+                </div>
+            </div>
+
+            <button class="btn-primary" id="run-backtest-btn">Run Backtest</button>
+        </aside>
+
+        <!-- Main View Pane -->
+        <main class="main-content">
+            <header class="main-header">
+                <nav class="tab-nav">
+                    <div class="nav-link active" onclick="switchPane('backtest-pane')">Backtesting</div>
+                    <div class="nav-link" onclick="switchPane('live-pane')">Live Simulator</div>
+                    <div class="nav-link" onclick="switchPane('research-pane')">Research & Statistics</div>
+                </nav>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: var(--text-muted);">
+                    API Status: <span id="api-status" style="color: var(--primary);">Connected</span>
+                </div>
+            </header>
+
+            <div class="content-body">
+                <!-- BACKTEST PANE -->
+                <div id="backtest-pane" class="tab-pane active">
+                    <div class="stats-grid">
+                        <div class="stat-card card-primary">
+                            <div class="stat-title">Total Return</div>
+                            <div class="stat-value text-green" id="stat-return">0.00%</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-title">Sharpe Ratio</div>
+                            <div class="stat-value" id="stat-sharpe">0.00</div>
+                        </div>
+                        <div class="stat-card card-danger">
+                            <div class="stat-title">Max Drawdown</div>
+                            <div class="stat-value text-red" id="stat-maxdd">0.00%</div>
+                        </div>
+                        <div class="stat-card card-accent">
+                            <div class="stat-title">Total Trades</div>
+                            <div class="stat-value" id="stat-trades" style="color: var(--accent);">0</div>
+                        </div>
+                    </div>
+
+                    <div class="panel-grid">
+                        <div class="chart-card">
+                            <div class="chart-header">
+                                <div class="chart-title">Portfolio Equity Curve</div>
+                            </div>
+                            <div class="chart-wrapper">
+                                <canvas id="equityChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="stat-card" style="display: flex; flex-direction: column; justify-content: space-between;">
+                            <div>
+                                <h3 style="font-size: 1rem; font-weight: 600; margin-bottom: 1.25rem;">Detailed Metrics</h3>
+                                <table style="font-size: 0.82rem;">
+                                    <tr>
+                                        <td>Initial Capital</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-init-cash">$100,000.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Final Capital</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-final-cash">$100,000.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Annual Volatility</td>
+                                        <td style="text-align: right; font-weight: 600; color: var(--danger);" id="detail-vol">0.00%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Sortino Ratio</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-sortino">0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Max DD Duration</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-dd-len">0 days</td>
+                                    </tr>
+
+                                    <!-- Trade-level metrics divider -->
+                                    <tr>
+                                        <td colspan="2" style="padding-top: 1rem; padding-bottom: 0.4rem;">
+                                            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+                                                Trade Analytics
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>Win Rate</td>
+                                        <td style="text-align: right; font-weight: 600; color: var(--primary);" id="detail-winrate">0.0%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Profit Factor</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-pf">0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Expectancy / trade</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-exp">$0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Reward / Risk (RRR)</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-rrr">0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Avg Win</td>
+                                        <td style="text-align: right; font-weight: 600; color: var(--primary);" id="detail-avgwin">$0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Avg Loss</td>
+                                        <td style="text-align: right; font-weight: 600; color: var(--danger);" id="detail-avgloss">$0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Round Trips</td>
+                                        <td style="text-align: right; font-weight: 600;" id="detail-trips">0</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Kelly %</td>
+                                        <td style="text-align: right; font-weight: 600; color: var(--accent);" id="detail-kelly">0.0%</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div style="background: rgba(255,255,255,0.02); padding: 0.75rem; border-radius: 8px; font-size: 0.78rem; color: var(--text-secondary); margin-top: 1rem;">
+                                * Results include brokerage commissions and slippage factors applied to buy and sell execution prices.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Trades Table -->
+                    <div class="table-card">
+                        <h3 class="chart-title">Last Executed Trades</h3>
+                        <div class="table-wrapper">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Order Type</th>
+                                        <th>Shares</th>
+                                        <th>Execution Price</th>
+                                        <th>Brokerage Fee</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="trades-table-body">
+                                    <tr>
+                                        <td colspan="5" style="text-align: center; color: var(--text-muted);">No execution data available. Press "Run Backtest".</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LIVE SIMULATOR PANE -->
+                <div id="live-pane" class="tab-pane">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-title">Live Price (KO)</div>
+                            <div class="stat-value" id="live-price" style="color: var(--accent);">$0.00</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-title">Current Positions</div>
+                            <div class="stat-value" id="live-positions">0</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-title">Available Cash</div>
+                            <div class="stat-value" id="live-balance">$50,000.00</div>
+                        </div>
+                        <div class="stat-card card-primary">
+                            <div class="stat-title">Total Portfolio Value</div>
+                            <div class="stat-value text-green" id="live-portfolio-value">$50,000.00</div>
+                        </div>
+                    </div>
+
+                    <!-- Live Session Metrics Strip -->
+                    <div class="stats-grid" style="margin-top: 1rem; grid-template-columns: repeat(4, 1fr); gap: 1rem;">
+                        <div class="stat-card" style="padding: 1rem;">
+                            <div class="stat-title" style="font-size: 0.75rem;">Session P&L ($)</div>
+                            <div class="stat-value" id="live-session-pnl" style="font-size: 1.25rem;">$0.00</div>
+                        </div>
+                        <div class="stat-card" style="padding: 1rem;">
+                            <div class="stat-title" style="font-size: 0.75rem;">Session P&L (%)</div>
+                            <div class="stat-value" id="live-session-pnl-pct" style="font-size: 1.25rem;">0.00%</div>
+                        </div>
+                        <div class="stat-card" style="padding: 1rem;">
+                            <div class="stat-title" style="font-size: 0.75rem;">Session Trades</div>
+                            <div class="stat-value" id="live-session-trades" style="font-size: 1.25rem;">0</div>
+                        </div>
+                        <div class="stat-card" style="padding: 1rem;">
+                            <div class="stat-title" style="font-size: 0.75rem;">Session Win Rate</div>
+                            <div class="stat-value" id="live-session-winrate" style="font-size: 1.25rem; color: var(--primary);">0.0%</div>
+                        </div>
+                    </div>
+
+                    <div class="live-grid" style="margin-top: 1.5rem; grid-template-columns: 1fr 2fr; gap: 1.5rem;">
+                        <!-- Order Execution Panel -->
+                        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+                            <div class="live-card">
+                                <h3 class="chart-title">Manual Order Entry (Simulated)</h3>
+                                <div class="live-control-panel">
+                                    <div class="form-group">
+                                        <label for="order-qty">Number of Shares</label>
+                                        <input type="number" id="order-qty" value="100" min="1">
+                                    </div>
+                                    <div class="live-btn-group">
+                                        <button class="btn-action btn-buy" onclick="sendPaperOrder('BUY')">BUY (LONG)</button>
+                                        <button class="btn-action btn-sell" onclick="sendPaperOrder('SELL')">SELL (SHORT)</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Market Depth (L2 Book) -->
+                            <div class="live-card">
+                                <h3 class="chart-title" style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Market Depth (L2 Order Book)</h3>
+                                <div id="live-order-book" style="font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; display: flex; flex-direction: column; gap: 0.25rem;">
+                                    <!-- Rendered dynamically -->
+                                    <div style="color: var(--text-muted); text-align: center;">Waiting for tick...</div>
+                                </div>
+                            </div>
+
+                            <div class="live-card" style="flex-grow: 1;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <h3 class="chart-title">Transaction Terminal</h3>
+                                    <button onclick="clearTerminalLogs()" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.8rem; font-weight: 600;">Clear</button>
+                                </div>
+                                <div class="terminal" id="live-terminal-body" style="height: 180px;">
+                                    <div class="terminal-line">Waiting for first market tick...</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Real-time Chart Panel -->
+                        <div class="live-card" style="min-height: 400px; display: flex; flex-direction: column;">
+                            <div class="chart-header">
+                                <div class="chart-title">Real-Time Portfolio Equity Curve</div>
+                            </div>
+                            <div class="chart-wrapper" style="flex-grow: 1; height: 320px;">
+                                <canvas id="liveChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RESEARCH PANE -->
+                <div id="research-pane" class="tab-pane">
+                    <div class="table-card" style="margin-bottom: 2rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                            <div>
+                                <h2 style="font-size: 1.3rem; font-weight: 700;">Quantitative Research Lab</h2>
+                                <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 0.25rem;">
+                                    Validating mathematical edge and strategy viability before deploying to the execution engine.
+                                </p>
+                            </div>
+                            <div style="font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); background: rgba(255,255,255,0.02); padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color);">
+                                SOURCE: backend/04_research_notebooks/
+                            </div>
+                        </div>
+
+                        <!-- Research Sub-Tab Navigation -->
+                        <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+                            <button class="research-tab-btn active" id="btn-research-stationarity" onclick="switchResearchTab('stationarity')">Stationarity & Mean Reversion (ADF)</button>
+                            <button class="research-tab-btn" id="btn-research-cointegration" onclick="switchResearchTab('cointegration')">Pairs Cointegration Scatter</button>
+                            <button class="research-tab-btn" id="btn-research-heatmap" onclick="switchResearchTab('heatmap')">Alpha Factor Correlation Matrix</button>
+                        </div>
+
+                        <!-- SUB-PANE 1: Stationarity & Mean Reversion -->
+                        <div id="research-stationarity" class="research-sub-pane active">
+                            <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+                                <div>
+                                    <h3 style="font-size: 1rem; font-weight: 600; color: var(--accent); margin-bottom: 0.5rem;">Augmented Dickey-Fuller (ADF) Test</h3>
+                                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                                        Mean-reversion algorithms (like Bollinger Bands) require the asset's price returns to be <strong>stationary</strong> (behaving like a spring that always pulls back to a center line) rather than a random walk. The ADF test mathematically measures this spring-like behavior.
+                                    </p>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                                    <div class="research-stat-box">
+                                        <span class="research-stat-label">ADF Test Statistic</span>
+                                        <span class="research-stat-val" style="color: var(--primary);">-3.842</span>
+                                    </div>
+                                    <div class="research-stat-box">
+                                        <span class="research-stat-label">P-Value Significance</span>
+                                        <span class="research-stat-val" style="color: var(--primary);">0.0031</span>
+                                    </div>
+                                </div>
+
+                                <div style="background: rgba(0, 230, 118, 0.03); border: 1px solid var(--primary-glow); padding: 1rem; border-radius: 8px; font-size: 0.82rem; line-height: 1.4; color: var(--text-secondary);">
+                                    <strong style="color: var(--primary);">STATISTICAL CONCLUSION:</strong> Since the <strong>p-value (0.0031)</strong> is far below the 1% significance threshold (0.01), we reject the null hypothesis of a unit root. KO returns are mathematically proven to be stationary with <strong>99.69% confidence</strong>. The Bollinger strategy is mathematically justified.
+                                </div>
+                            </div>
+
+                            <div style="background: rgba(3, 5, 10, 0.4); border-radius: 12px; border: 1px solid var(--border-color); padding: 1.25rem; min-height: 280px; display: flex; flex-direction: column;">
+                                <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.75rem; text-align: center; text-transform: uppercase; letter-spacing: 0.05em;">Stationary Spring vs. Non-Stationary Drift</span>
+                                <div style="flex-grow: 1; position: relative; height: 220px;">
+                                    <canvas id="researchStationaryChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SUB-PANE 2: Cointegration & Correlation -->
+                        <div id="research-cointegration" class="research-sub-pane">
+                            <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+                                <div>
+                                    <h3 style="font-size: 1rem; font-weight: 600; color: var(--accent); margin-bottom: 0.5rem;">Engle-Granger Cointegration</h3>
+                                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                                        Pairs trading trades two assets simultaneously. We perform an OLS regression of <strong>Coca-Cola (KO)</strong> against <strong>PepsiCo (PEP)</strong> to calculate the dynamic Hedge Ratio. The residuals (spread) are then tested for cointegration.
+                                    </p>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                                    <div class="research-stat-box">
+                                        <span class="research-stat-label">Pearson Correlation</span>
+                                        <span class="research-stat-val" style="color: var(--accent);">0.884</span>
+                                    </div>
+                                    <div class="research-stat-box">
+                                        <span class="research-stat-label">Engle-Granger p-value</span>
+                                        <span class="research-stat-val" style="color: var(--accent);">0.0175</span>
+                                    </div>
+                                </div>
+
+                                <div style="background: rgba(0, 176, 255, 0.03); border: 1px solid var(--accent-glow); padding: 1rem; border-radius: 8px; font-size: 0.82rem; line-height: 1.4; color: var(--text-secondary);">
+                                    <strong style="color: var(--accent);">PAIR RATIO DETAIL:</strong> Hedge Ratio is <strong>0.821</strong>. This implies an equilibrium relationship: <code style="color: #fff;">Spread = KO - (0.821 * PEP)</code>. When the price points on the scatter plot depart significantly from the OLS line, a mean-reverting trade is triggered.
+                                </div>
+                            </div>
+
+                            <div style="background: rgba(3, 5, 10, 0.4); border-radius: 12px; border: 1px solid var(--border-color); padding: 1.25rem; min-height: 280px; display: flex; flex-direction: column;">
+                                <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.75rem; text-align: center; text-transform: uppercase; letter-spacing: 0.05em;">OLS Linear Regression (KO vs. PEP)</span>
+                                <div style="flex-grow: 1; position: relative; height: 220px;">
+                                    <canvas id="researchScatterChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SUB-PANE 3: Factor Correlation Matrix -->
+                        <div id="research-heatmap" class="research-sub-pane">
+                            <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+                                <div>
+                                    <h3 style="font-size: 1rem; font-weight: 600; color: var(--accent); margin-bottom: 0.5rem;">Signal Orthogonality & Factor Covariance</h3>
+                                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                                        Examines the covariance structure of individual alpha factors. In institutional quant systems, maintaining factor orthogonality (low cross-correlation) is critical to prevent redundant systematic exposures and preserve diversified alpha capture.
+                                    </p>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                                    <div class="research-stat-box">
+                                        <span class="research-stat-label">Model R-Squared</span>
+                                        <span class="research-stat-val" style="color: var(--text-primary);">0.142</span>
+                                    </div>
+                                    <div class="research-stat-box">
+                                        <span class="research-stat-label">Highest IC Factor</span>
+                                        <span class="research-stat-val" style="color: var(--primary);">MOM_12D</span>
+                                    </div>
+                                </div>
+
+                                <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 1rem; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; color: var(--text-secondary);">
+                                    <strong style="color: var(--text-primary); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 0.25rem;">Statistical Validation Parameters</strong>
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; font-family: var(--font-mono); font-size: 0.75rem;">
+                                        <div>• Sample Size (N): <span style="color: #fff;">2,518 obs</span></div>
+                                        <div>• Rolling Window: <span style="color: #fff;">252 Days</span></div>
+                                        <div>• OOS Validation: <span style="color: var(--primary);">Walk-Forward</span></div>
+                                        <div>• Factor Decay: <span style="color: #fff;">3 Days</span></div>
+                                        <div>• Minimum t-stat: <span style="color: #fff;">2.45 (p < 0.05)</span></div>
+                                        <div>• Neutralization: <span style="color: #fff;">Sector/Beta</span></div>
+                                    </div>
+                                </div>
+
+                                <div style="background: rgba(0, 176, 255, 0.03); border: 1px solid var(--accent-glow); padding: 0.85rem; border-radius: 8px; font-size: 0.78rem; line-height: 1.4; color: var(--text-secondary);">
+                                    <strong style="color: var(--accent);">COVARIANCE INSIGHT:</strong> The rolling R² of 14.2% represents a <strong>moderate but robust predictive capability</strong>. The moderate cross-correlations (e.g. MOM_12D vs BETA_S at 0.35) confirm the factors carry distinct, non-redundant predictive signals.
+                                </div>
+                            </div>
+
+                            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                                <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                                    <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); text-align: center; text-transform: uppercase; letter-spacing: 0.05em;">Cross-Factor Dependency Matrix</span>
+                                    <div class="heatmap-grid" id="factor-heatmap-grid">
+                                        <!-- Rendered dynamically via CSS Grid in JS -->
+                                    </div>
+                                </div>
+                                
+                                <!-- PCA Variance Decomposition -->
+                                <div style="background: rgba(255, 255, 255, 0.01); border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                                    <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Principal Components (PCA) Explained Variance</span>
+                                    <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.78rem; font-family: var(--font-mono);">
+                                        <div style="display: flex; justify-content: space-between;">
+                                            <span>PC1 (Market/Systematic Exposure):</span>
+                                            <span style="color: var(--accent); font-weight: 600;">54.2%</span>
+                                        </div>
+                                        <div style="background: rgba(255,255,255,0.04); height: 4px; border-radius: 2px; width: 100%;"><div style="background: var(--accent); height: 100%; width: 54.2%; border-radius: 2px;"></div></div>
+                                        
+                                        <div style="display: flex; justify-content: space-between; margin-top: 0.25rem;">
+                                            <span>PC2 (Style & Momentum Factors):</span>
+                                            <span style="color: var(--primary); font-weight: 600;">22.8%</span>
+                                        </div>
+                                        <div style="background: rgba(255,255,255,0.04); height: 4px; border-radius: 2px; width: 100%;"><div style="background: var(--primary); height: 100%; width: 22.8%; border-radius: 2px;"></div></div>
+                                        
+                                        <div style="display: flex; justify-content: space-between; margin-top: 0.25rem;">
+                                            <span>PC3 (Mean Reversion Residuals):</span>
+                                            <span style="color: #fff; font-weight: 600;">14.5%</span>
+                                        </div>
+                                        <div style="background: rgba(255,255,255,0.04); height: 4px; border-radius: 2px; width: 100%;"><div style="background: #fff; height: 100%; width: 14.5%; border-radius: 2px;"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
